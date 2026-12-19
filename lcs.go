@@ -5,10 +5,8 @@ import (
 	"time"
 )
 
-// Seq adalah barisan karakter (kode rune) atau kata (id kata).
 type Seq = []int
 
-// 1. ITERATIF: Dynamic Programming bottom-up -> O(n*m)
 func LCSIterative(a, b Seq) int {
 	n, m := len(a), len(b)
 	dp := make([][]int32, n+1)
@@ -29,7 +27,6 @@ func LCSIterative(a, b Seq) int {
 	return int(dp[n][m])
 }
 
-// 2. REKURSIF NAIF -> eksponensial pada kasus terburuk, O(n) pada kasus terbaik
 func LCSRecursive(a, b Seq) int {
 	var solve func(i, j int) int
 	solve = func(i, j int) int {
@@ -48,7 +45,6 @@ func LCSRecursive(a, b Seq) int {
 	return solve(len(a), len(b))
 }
 
-// 3. REKURSIF + MEMOIZATION -> O(n*m)
 func LCSMemo(a, b Seq) int {
 	n, m := len(a), len(b)
 	memo := make([][]int32, n+1)
@@ -83,7 +79,6 @@ func LCSMemo(a, b Seq) int {
 	return int(solve(n, m))
 }
 
-// Similarity: skor kemiripan 0..1 = 2*LCS / (n+m)
 func Similarity(lcs, n, m int) float64 {
 	if n+m == 0 {
 		return 1
@@ -91,11 +86,9 @@ func Similarity(lcs, n, m int) float64 {
 	return 2 * float64(lcs) / float64(n+m)
 }
 
-// ---------- Pengukur waktu ----------
 
-var sink int // mencegah compiler membuang pemanggilan
+var sink int 
 
-// Measure mengembalikan rata-rata waktu dalam milidetik.
 func Measure(f func(a, b Seq) int, a, b Seq, repeat int, warmup bool) float64 {
 	if warmup {
 		sink += f(a, b)
@@ -109,7 +102,6 @@ func Measure(f func(a, b Seq) int, a, b Seq, repeat int, warmup bool) float64 {
 	return float64(total) / float64(repeat) / 1e6
 }
 
-// ---------- Pembuat data uji ----------
 
 func repeatSeq(v, n int) Seq {
 	s := make(Seq, n)
@@ -119,13 +111,10 @@ func repeatSeq(v, n int) Seq {
 	return s
 }
 
-// WorstCase: tidak ada karakter yang sama -> rekursi naif bercabang maksimal.
 func WorstCase(n int) (Seq, Seq) { return repeatSeq('a', n), repeatSeq('b', n) }
 
-// BestCase: dua teks identik -> rekursi naif hanya satu cabang per langkah.
 func BestCase(n int) (Seq, Seq) { return repeatSeq('a', n), repeatSeq('a', n) }
 
-// RandomCase: huruf acak a-e dengan seed tetap supaya bisa diulang.
 func RandomCase(n int) (Seq, Seq) {
 	r := rand.New(rand.NewSource(int64(n)))
 	a, b := make(Seq, n), make(Seq, n)
