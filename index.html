@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Analisis LCS</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<style>
+  body{font-family:system-ui,sans-serif;margin:0;background:#fafafa;color:#222}
+  main{max-width:1100px;margin:0 auto;padding:24px}
+  h1{margin:0 0 4px} .sub{color:#666;margin:0 0 20px}
+  .tabs{display:flex;gap:4px;border-bottom:2px solid #ddd;margin-bottom:20px}
+  .tabs button{border:0;background:none;padding:10px 16px;font-size:15px;cursor:pointer;color:#555}
+  .tabs button.on{color:#b3333f;border-bottom:3px solid #b3333f;margin-bottom:-2px;font-weight:600}
+  .grid{display:grid;grid-template-columns:300px 1fr;gap:28px}
+  @media(max-width:800px){.grid{grid-template-columns:1fr}}
+  label{display:block;font-size:14px;margin:14px 0 4px;color:#444}
+  input[type=text],input[type=number],select,textarea{width:100%;box-sizing:border-box;padding:8px;border:1px solid #ccc;border-radius:6px;font-size:14px}
+  .chk{display:flex;gap:8px;align-items:center;margin:4px 0;font-size:14px}
+  .chk input{width:auto}
+  .go{margin-top:18px;padding:10px 22px;background:#b3333f;color:#fff;border:0;border-radius:6px;font-size:15px;cursor:pointer}
+  .go:disabled{opacity:.6;cursor:wait}
+  table{border-collapse:collapse;width:100%;background:#fff;font-size:14px}
+  th,td{border:1px solid #ddd;padding:8px 10px;text-align:right} th{background:#f1f1f1;text-align:left}
+  .note{background:#eaf2ff;color:#1c3d8f;padding:10px 14px;border-radius:6px;margin-bottom:14px;font-size:14px}
+  .err{background:#fde8e8;color:#9b1c1c}
+  .metric{font-size:28px;font-weight:600;margin:4px 0}.metric small{display:block;font-size:13px;font-weight:400;color:#666}
+  .hide{display:none}
+</style>
+</head>
+<body>
+<main>
+  <h1>LCS: Perbandingan Running Time Iteratif vs Rekursif</h1>
+  <p class="sub">Tugas Besar Analisis Kompleksitas Algoritma. Studi kasus: kemiripan judul berita (Indonesian News Title Dataset). Ditulis dalam Go.</p>
+  <div class="tabs">
+    <button id="t1" class="on" onclick="tab(1)">Benchmark running time</button>
+    <button id="t2" onclick="tab(2)">Kemiripan dua judul</button>
+  </div>
+
+  <section id="p1" class="grid">
+    <div>
+      <label>Algoritma</label>
+      <div class="chk"><input type="checkbox" id="a_iter" checked><span>Iteratif (DP)</span></div>
+      <div class="chk"><input type="checkbox" id="a_naive" checked><span>Rekursif naif</span></div>
+      <div class="chk"><input type="checkbox" id="a_memo" checked><span>Rekursif + memoization</span></div>
+      <label>Jenis kasus uji</label>
+      <select id="kasus">
+        <option value="worst">Terburuk (tidak ada huruf sama)</option>
+        <option value="best">Terbaik (dua teks identik)</option>
+        <option value="random">Acak</option>
+      </select>
+      <label>Ukuran input n (pisahkan koma)</label>
+      <input type="text" id="sizes" value="1, 2, 4, 6, 8, 10, 12, 14, 16">
+      <label>Pengulangan (diambil rata-rata): <b id="rv">3</b></label>
+      <input type="range" id="repeat" min="1" max="10" value="3" oninput="rv.textContent=this.value">
+      <div class="chk" style="margin-top:14px"><input type="checkbox" id="log" checked><span>Skala log pada sumbu waktu</span></div>
+      <button class="go" id="run" onclick="runBench()">Jalankan</button>
+    </div>
+    <div>
+      <div id="msg"><div class="note">Atur parameter di kiri, lalu klik <b>Jalankan</b>.</div></div>
+      <div id="out" class="hide">
+        <h2>Tabel running time (milidetik)</h2>
+        <div id="tbl"></div>
+        <h2>Grafik running time</h2>
+        <canvas id="chart" height="130"></canvas>
+      </div>
+    </div>
+  </section>
+
+  <section id="p2" class="hide">
+    <p>Masukkan dua judul berita. LCS dihitung <b>per kata</b>.</p>
+    <label>Judul 1</label><input type="text" id="j1" value="harga BBM naik mulai besok">
+    <label>Judul 2</label><input type="text" id="j2" value="mulai besok harga BBM resmi naik">
+    <label>Algoritma</label>
+    <select id="algo2"><option value="iter">Iteratif (DP)</option><option value="naive">Rekursif naif</option><option value="memo">Rekursif + memoization</option></select>
+    <button class="go" onclick="runSim()">Hitung kemiripan</button>
+    <div id="simmsg"></div>
+    <div id="simout" class="hide">
+      <div class="metric" id="m1"><small>Panjang LCS (kata)</small></div>
+      <div class="metric" id="m2"><small>Skor kemiripan</small></div>
+      <div class="metric" id="m3"><small>Waktu</small></div>
+      <p style="color:#666;font-size:13px">Skor = 2 × LCS / (jumlah kata judul 1 + jumlah kata judul 2). Mendekati 1 berarti kemungkinan berita duplikat.</p>
+    </div>
+  </section>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const COLORS = {iter:'#1f5fd1', naive:'#e53935', memo:'#7fb8f5'};
+let chart;
+
+function tab(n){
+  $('p1').classList.toggle('hide', n!==1); $('p2').classList.toggle('hide', n!==2);
+  $('t1').classList.toggle('on', n===1); $('t2').classList.toggle('on', n===2);
+}
+function show(el, text, err){ el.innerHTML = '<div class="note'+(err?' err':'')+'">'+text+'</div>'; }
+const fmt = v => v==null ? '-' : v.toFixed(6);
+
+async function runBench(){
+  const algos = ['iter','naive','memo'].filter(k => $('a_'+k).checked);
+  if(!algos.length){ show($('msg'),'Pilih minimal satu algoritma.',true); return; }
+  const p = new URLSearchParams({algos:algos.join(','), kasus:$('kasus').value, sizes:$('sizes').value, repeat:$('repeat').value});
+  $('run').disabled = true; show($('msg'),'Menghitung... (rekursif naif pada n besar bisa memakan beberapa detik)');
+  try{
+    const r = await fetch('/api/benchmark?'+p);
+    if(!r.ok){ show($('msg'), await r.text(), true); return; }
+    const d = await r.json();
+    $('msg').innerHTML = (d.notes||[]).map(n => '<div class="note">'+n+'</div>').join('');
+    const keys = Object.keys(d.series);
+    let h = '<table><tr><th>n</th>'+keys.map(k=>'<th>'+d.labels[k]+'</th>').join('')+'</tr>';
+    d.sizes.forEach((n,i)=>{ h += '<tr><td>'+n+'</td>'+keys.map(k=>'<td>'+fmt(d.series[k][i])+'</td>').join('')+'</tr>'; });
+    $('tbl').innerHTML = h+'</table>'; $('out').classList.remove('hide');
+    if(chart) chart.destroy();
+    chart = new Chart($('chart'), {type:'line', data:{datasets: keys.map(k=>({
+        label:d.labels[k], borderColor:COLORS[k], backgroundColor:COLORS[k], tension:0, spanGaps:false,
+        data:d.sizes.map((n,i)=>({x:n,y:d.series[k][i]}))}))},
+      options:{scales:{x:{type:'linear',title:{display:true,text:'Ukuran input n'}},
+        y:{type:$('log').checked?'logarithmic':'linear',title:{display:true,text:'Waktu (ms)'}}}}});
+  }catch(e){ show($('msg'),'Gagal menghubungi server: '+e,true); }
+  finally{ $('run').disabled = false; }
+}
+
+async function runSim(){
+  const p = new URLSearchParams({a:$('j1').value, b:$('j2').value, algo:$('algo2').value});
+  const r = await fetch('/api/similarity?'+p);
+  if(!r.ok){ show($('simmsg'), await r.text(), true); $('simout').classList.add('hide'); return; }
+  const d = await r.json(); $('simmsg').innerHTML='';
+  $('m1').firstChild ? 0:0;
+  $('m1').innerHTML = d.lcs+'<small>Panjang LCS (kata)</small>';
+  $('m2').innerHTML = d.score.toFixed(2)+'<small>Skor kemiripan</small>';
+  $('m3').innerHTML = d.ms.toFixed(6)+' ms<small>Waktu</small>';
+  $('simout').classList.remove('hide');
+}
+</script>
+</body>
+</html>
